@@ -11,7 +11,7 @@
 */
 importScripts('store.js');
 
-const CACHE = 'argus-v7';   // (v7: 28 Nov 2026 fixes; was atmosphere-v5 before the rename; the old copy is cleared on activate)
+const CACHE = 'argus-v8';   // (v8: 28 Nov 2026 retest fix; v7: 28 Nov 2026 fixes; was atmosphere-v5 before the rename; the old copy is cleared on activate)
 const SHELL = ['/', '/atmosphere.js', '/store.js', '/base.css', '/atmosphere.css', '/theme.js', '/config.json', '/manifest.json',
   '/icon.svg', '/icon-192.png', '/icon-512.png', '/ecordiargus-logo-light.png', '/ecordiargus-logo-dark.png'];
 const NETWORK_WAIT_MS = 4000;

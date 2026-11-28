@@ -111,6 +111,15 @@ Ecordiargus is built to WCAG 2.2 AA, like Ecordiatlas, in light and dark (it fol
 
 Both on `localhost` count as the same site, so the sign-in carries across as it will under ecordia.co.uk.
 
+## Browser tests
+
+`node tests/scripts-13-14.js <atlasUrl> <argusUrl>` runs Scripts 13 (observer) and 14 (admin) from the "Ecordiatlas
+test scripts" Claude Doc at phone size, with a PASS/FAIL line per check and the Ecordiatlas read-back (the observation
+shared with the staff member, the register on the session, the visit on the employer). It signs in through
+`/dev/ecordia-app` as the guide test people (guide.observer, guide.admin, guide.quality) and needs a session today: set
+them up as in Ecordiatlas's `docs/user-guides/README.md`. Uses Playwright from Ecordiatlas's `tests/e2e`. Last run
+28 Nov 2026: 31 passed. When a screen changes, change its step in the Doc and its check here.
+
 ## Deploying
 
 Any host for an ASP.NET Core 8 app (e.g. Azure App Service), HTTPS only, at a subdomain of the same parent domain as

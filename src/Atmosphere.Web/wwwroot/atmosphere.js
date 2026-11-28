@@ -58,6 +58,10 @@
   }
   let toastTimer = null;
   let toastAt = 0;
+  // When the person last pressed or tapped something: a confirmation from before that press belongs to the screen they
+  // are leaving (finding W18, retest 28 Nov 2026).
+  let pressedAt = 0;
+  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { pressedAt = Date.now(); }, true);
   // Confirmations fade (they repeat what the screen shows); errors stay until closed, so there is time to read them
   // (WCAG 2.2.1), with a Close button and Escape.
   function toast(text, error) {
@@ -152,9 +156,9 @@
     const main = $main();
     main.replaceChildren(...children.flat().filter(Boolean));
     // A confirmation from the screen before goes with it, so it doesn't cover this one (finding W18, 28 Nov 2026). One shown
-    // just now, for what led here ("Submitted…"), stays its 5 seconds. Errors stay until closed.
+    // for what led here ("Submitted…", raised after the press that brought them) stays its 5 seconds. Errors stay until closed.
     const shown = document.getElementById('toast');
-    if (shown && !shown.hidden && !shown.classList.contains('error') && Date.now() - toastAt > 1500) shown.hidden = true;
+    if (shown && !shown.hidden && !shown.classList.contains('error') && toastAt < pressedAt) shown.hidden = true;
     window.scrollTo(0, 0);
     const heading = main.querySelector('h1');
     if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
@@ -208,9 +212,14 @@
     if (!result) return;
     if (result.sent.length) {
       const unfinished = result.sent.filter(s => s.unfinished).length;
-      toast(`${plural(result.sent.length, 'observation')} sent to Ecordiatlas${unfinished ? ` (${unfinished} unfinished, after 14 days)` : ''}. ${result.sent.length === 1 ? 'It has' : 'They have'} been removed from this device.`);
+      // Names what went: "1 visit check sent", "1 register and 1 observation sent" (retest 28 Nov 2026: a visit check was
+      // announced as "1 observation sent").
+      const parts = ['observation', 'register', 'visit'].map(k => [k, result.sent.filter(s => (s.what || 'observation') === k).length])
+        .filter(([, n]) => n).map(([k, n]) => plural(n, KIND_WORD[k]));
+      const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+      toast(`${list} sent to Ecordiatlas${unfinished ? ` (${unfinished} unfinished, after 14 days)` : ''}. ${result.sent.length === 1 ? 'It has' : 'They have'} been removed from this device.`);
     } else if (result.needSignIn && !quiet) toast('Sign in to Ecordiatlas to send what is waiting. It stays on this device until then.', true);
-    else if (result.refused.length && !quiet) toast('Ecordiatlas couldn\'t accept an observation. See "Waiting to send".', true);
+    else if (result.refused.length && !quiet) toast('Ecordiatlas couldn\'t accept something you sent. See "Waiting to send".', true);
     if (result.needSignIn) S.signedIn = false;
     if (result.noSignal) setOnline(false);   // (Ecordiatlas couldn't be reached, whatever the phone says)
     else if (result.sent.length) setOnline(true);

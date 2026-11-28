@@ -380,7 +380,7 @@
             for (const p of item.photoIds) ps.delete(p);
             ss.put({ recordId: body.RecordId, userId: item.userId, tenantId: item.tenantId, sentAt: new Date().toISOString(), unfinished: !!body.Unfinished, draftId: item.id, link: body.Link || null, what: item.what || null, sessionId: item.sessionId || null });
           });
-          result.sent.push({ id: item.id, recordId: body.RecordId, unfinished: !!body.Unfinished });
+          result.sent.push({ id: item.id, recordId: body.RecordId, unfinished: !!body.Unfinished, what: item.what || 'observation' });
           continue;
         }
         if (res.status === 401 || body?.code === 'mfa_setup_required') { result.needSignIn = true; await put('outbox', { ...item, status: 'waiting', note: 'signin' }); break; }
