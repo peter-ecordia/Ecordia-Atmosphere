@@ -120,6 +120,14 @@ shared with the staff member, the register on the session, the visit on the empl
 them up as in Ecordiatlas's `docs/user-guides/README.md`. Uses Playwright from Ecordiatlas's `tests/e2e`. Last run
 28 Nov 2026: 31 passed. When a screen changes, change its step in the Doc and its check here.
 
+- `node tests/subcontractor-audit.js <atlasUrl> <argusUrl>`: a subcontractor audit with no signal, sent, and read back in
+  Ecordiatlas with the auditor's name. Needs a subcontractor: `node tests/make-subcontractor.js <atlasUrl>` once per
+  database makes EcordiaTraining (98765432) one of Test College's (10000001). Last run 28 Nov 2026: 10 passed.
+- `node tests/android-phone.js <atlasPort> <argusPort>`: Chrome on an Android phone or emulator over adb (the
+  `Ecordiactive_Pixel` emulator here), with a real loss of signal: Wi-Fi and data off and the adb port links removed.
+  Observes and takes a register with no signal, opens Ecordiargus afresh with no signal, locks and unlocks, and sends
+  when the signal is back. Last run 28 Nov 2026 on Android 16, Chrome 133: 9 passed.
+
 ## Deploying
 
 Any host for an ASP.NET Core 8 app (e.g. Azure App Service), HTTPS only, at a subdomain of the same parent domain as
@@ -132,4 +140,5 @@ visit with a signal.
   own sign-in if it has none on that device. That needs Ecordia's server to accept a sign-in from Ecordiatlas, which
   Ecordia has to agree against its security standards.
 - Tested in desktop Chrome (offline drafts, submitting with Ecordiatlas unreachable, sending when back, the 14-day
-  send, passcode recovery, phone width); not yet on real phones.
+  send, passcode recovery, phone width) and in Chrome on an Android 16 emulator (`tests/android-phone.js`); not yet on
+  an iPhone or iPad (Safari has no background sync, so waiting items send when Ecordiargus is next opened).

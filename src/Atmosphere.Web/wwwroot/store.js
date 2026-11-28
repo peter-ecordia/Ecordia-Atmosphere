@@ -255,7 +255,8 @@
 
   /** Saves a draft: encrypted for the device, and sealed to the server in case it is still here in 14 days. */
   /** What kind of item a draft is, kept unencrypted beside it: no names, just observation, register or visit (findings W12–W16). */
-  const whatOf = d => (d.register ? 'register' : d.visit ? 'visit' : 'observation');
+  // A subcontractor audit is its own kind, so it is never called a visit check (Ecordiargus retest 28 Nov 2026).
+  const whatOf = d => (d.register ? 'register' : d.visit ? (d.type === 'subcontractor' ? 'audit' : 'visit') : 'observation');
 
   async function saveDraft(key, user, d) {
     const pub = await serverKey();

@@ -84,8 +84,8 @@
   const fmtDate = s => s ? new Date(s.length === 10 ? s + 'T12:00:00' : s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const fmtTime = s => new Date(s).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const fmtWhen = s => `${new Date(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${fmtTime(s)}`;
-  const KIND_WORD = { observation: 'observation', register: 'register', visit: 'visit check' };
-  const KIND_TITLE = { observation: 'Observation', register: 'Register', visit: 'Visit check' };
+  const KIND_WORD = { observation: 'observation', register: 'register', visit: 'visit check', audit: 'subcontractor audit' };
+  const KIND_TITLE = { observation: 'Observation', register: 'Register', visit: 'Visit check', audit: 'Subcontractor audit' };
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
   // Ecordiatlas signs the person in (if needed) and sends them back here (its /sso/atmosphere, to Atmosphere:Url).
   const signInUrl = () => ATLAS + '/sso/atmosphere';
@@ -214,7 +214,7 @@
       const unfinished = result.sent.filter(s => s.unfinished).length;
       // Names what went: "1 visit check sent", "1 register and 1 observation sent" (retest 28 Nov 2026: a visit check was
       // announced as "1 observation sent").
-      const parts = ['observation', 'register', 'visit'].map(k => [k, result.sent.filter(s => (s.what || 'observation') === k).length])
+      const parts = ['observation', 'register', 'visit', 'audit'].map(k => [k, result.sent.filter(s => (s.what || 'observation') === k).length])
         .filter(([, n]) => n).map(([k, n]) => plural(n, KIND_WORD[k]));
       const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
       toast(`${list} sent to Ecordiatlas${unfinished ? ` (${unfinished} unfinished, after 14 days)` : ''}. ${result.sent.length === 1 ? 'It has' : 'They have'} been removed from this device.`);
@@ -295,6 +295,7 @@
   async function useAccount(me, tenant) {
     try { localStorage.setItem('atm.tenant.' + me.UserId, tenant.Id); } catch { /* blocked */ }
     const saved = await A.getUser(me.UserId) || {};
+    S.cannotObserve = null;   // asked again for each person and organisation
     S.user = { userId: me.UserId, email: me.Actor, name: saved.name || me.Actor, tenantId: tenant.Id, tenantName: tenant.Name,
       ecordiaUrl: me.FromEcordiaApp && me.EmbedOrigins?.[0] ? me.EmbedOrigins[0] : saved.ecordiaUrl || null };
     await A.saveProfile(S.user);
@@ -438,7 +439,7 @@
     if (S.screen !== 'home') return;
     const draftById = Object.fromEntries(drafts.map(d => [d.id, d]));
     const label = d => d?.draft ? (d.draft.register ? `Register: ${d.draft.title}` : d.draft.visit ? visitTitle(d.draft) : `${d.draft.staffName}`) : 'An observation';
-    const sub = d => d?.draft ? (d.draft.register ? fmtWhen(d.draft.start) : d.draft.visit ? `Visit check · ${fmtDate(d.draft.visitedOn)}` : `${d.draft.rubricName} · ${fmtDate(d.draft.observedOn)}`) : '';
+    const sub = d => d?.draft ? (d.draft.register ? fmtWhen(d.draft.start) : d.draft.visit ? `${d.draft.type === 'subcontractor' ? 'Subcontractor audit' : 'Visit check'} · ${fmtDate(d.draft.visitedOn)}` : `${d.draft.rubricName} · ${fmtDate(d.draft.observedOn)}`) : '';
     const screenFor = d => (d.draft.register ? registerScreen : d.draft.visit ? visitScreen : observe);
     const visitPack = packs.find(p => p.item.Visit);
     const registerPack = packs.find(p => p.item.Registers);
@@ -446,7 +447,7 @@
     const started = new Set(drafts.filter(d => d.draft?.register).map(d => d.draft.sessionId));
     const sentRegisters = new Set(sent.filter(x => x.what === 'register' && x.sessionId).map(x => x.sessionId));
     // What each item is, from the unencrypted kind kept beside it (no names): findings W12 and W16, 28 Nov 2026.
-    const kindOf = (d, o) => d?.draft ? (d.draft.register ? 'register' : d.draft.visit ? 'visit' : 'observation') : o?.what || d?.what || 'observation';
+    const kindOf = (d, o) => d?.draft ? (d.draft.register ? 'register' : d.draft.visit ? (d.draft.type === 'subcontractor' ? 'audit' : 'visit') : 'observation') : o?.what || d?.what || 'observation';
 
     const waiting = outbox.map(o => {
       const d = draftById[o.id];
@@ -485,9 +486,15 @@
     show(
       h('h1', {}, 'Today\'s observations'),
       !S.signedIn && S.online ? h('p', { class: 'notice-line' }, 'You\'re signed out of Ecordiatlas. You can keep observing; ', h('a', { href: signInUrl() }, 'sign in'), ' to download rubrics and send observations.') : null,
-      h('div', { class: 'card' },
-        h('button', { type: 'button', class: 'primary atm-big', disabled: !canPrepare, onclick: () => prepare() }, 'Choose who to observe'),
-        !S.online ? h('p', { class: 'hint' }, 'Choosing and downloading needs a signal. What is already on this device works without one.') : null),
+      // Someone Ecordiatlas won't let observe (an Admin with no staff record or Staff quality permission) gets the reason in
+      // place of the button, not a button that ends in an error (Ecordiargus phone test, 28 Nov 2026).
+      S.cannotObserve
+        ? h('div', { class: 'card' }, h('h2', {}, 'Observations'), h('p', {}, `You can't observe anyone in Ecordiargus yet. ${S.cannotObserve}`),
+            h('p', { class: 'hint' }, 'Registers and visit checks below still work.'),
+            canPrepare ? h('button', { type: 'button', onclick: () => { S.cannotObserve = null; prepare(); } }, 'Check again') : null)
+        : h('div', { class: 'card' },
+          h('button', { type: 'button', class: 'primary atm-big', disabled: !canPrepare, onclick: () => prepare() }, 'Choose who to observe'),
+          !S.online ? h('p', { class: 'hint' }, 'Choosing and downloading needs a signal. What is already on this device works without one.') : null),
       waiting.length ? h('section', { class: 'card', 'aria-labelledby': 'h-waiting' }, h('h2', { id: 'h-waiting' }, 'Waiting to send'),
         h('ul', { class: 'atm-list' }, waiting),
         S.online && S.signedIn && outbox.some(o => o.status !== 'refused') ? h('button', { type: 'button', onclick: guard(() => sendNow(false)) }, 'Send now') : null) : null,
@@ -523,7 +530,7 @@
 
   // The warning names what would be lost: observations, registers, visit checks (finding W16, 28 Nov 2026).
   async function forgetDevice(kinds) {
-    const parts = ['observation', 'register', 'visit'].map(k => [k, kinds.filter(x => x === k).length]).filter(([, n]) => n).map(([k, n]) => plural(n, KIND_WORD[k]));
+    const parts = ['observation', 'register', 'visit', 'audit'].map(k => [k, kinds.filter(x => x === k).length]).filter(([, n]) => n).map(([k, n]) => plural(n, KIND_WORD[k]));
     const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
     const warn = kinds.length ? `${list} on this device ${kinds.length === 1 ? 'hasn\'t' : 'haven\'t'} reached Ecordiatlas and will be lost. ` : '';
     if (!confirm(`${warn}Remove all your Ecordiargus data from this device? This can't be undone.`)) return;
@@ -554,7 +561,10 @@
     show(h('h1', {}, 'Choose who to observe'), h('p', { class: 'muted' }, 'Loading…'));
     let st;
     try { st = S.start = await api('GET', '/api/v1/atmosphere/start'); }
-    catch (e) { toast(e.message, true); return home(); }
+    catch (e) {
+      if (e.status === 403) { S.cannotObserve = e.message; return home(); }   // explained on the home screen, not as an error
+      toast(e.message, true); return home();
+    }
     S.user = { ...S.user, name: st.ObserverName };
     await A.saveProfile(S.user);
     const coversRole = (r, p) => r.Roles.includes('any') || (p.IsAssessor && r.Roles.includes('assessor')) || (p.IsIv && r.Roles.includes('iv'));
@@ -935,10 +945,10 @@
       sendNow(false);
     });
     const remove = guard(async () => {
-      if (!confirm('Delete this visit from this device? It hasn\'t been sent, so it will be lost.')) return;
+      if (!confirm(`Delete this ${workplace ? 'visit' : 'audit'} from this device? It hasn't been sent, so it will be lost.`)) return;
       clearTimeout(timer);
       await A.removeDraft(d.id);
-      toast('Visit deleted.');
+      toast(workplace ? 'Visit deleted.' : 'Audit deleted.');
       home();
     });
     show(
@@ -955,7 +965,7 @@
         ? h('section', { class: 'card' }, h('h2', {}, 'Notes'), field('What you saw and agreed', text('notes', 4)))
         : h('section', { class: 'card' }, h('h2', {}, 'Findings and actions'), field('Findings', text('findings', 4)), field('Actions agreed', text('actions', 3)),
             field('Actions due by', bind(h('input', { type: 'date', value: d.actionsDueOn || '' }), 'actionsDueOn'))),
-      h('div', { class: 'card' }, h('button', { type: 'button', class: 'danger', onclick: remove }, 'Delete this visit')),
+      h('div', { class: 'card' }, h('button', { type: 'button', class: 'danger', onclick: remove }, workplace ? 'Delete this visit' : 'Delete this audit')),
       h('div', { class: 'atm-save' }, h('div', {}, saveState, h('button', { type: 'button', class: 'primary', onclick: submit }, 'Submit to Ecordiatlas'))));
   }
 
