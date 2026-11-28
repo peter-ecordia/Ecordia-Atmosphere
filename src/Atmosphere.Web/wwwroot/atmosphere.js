@@ -57,6 +57,7 @@
     return h('div', { class: 'field' }, h('label', { for: id }, label), control, hintEl);
   }
   let toastTimer = null;
+  let toastAt = 0;
   // Confirmations fade (they repeat what the screen shows); errors stay until closed, so there is time to read them
   // (WCAG 2.2.1), with a Close button and Escape.
   function toast(text, error) {
@@ -69,6 +70,7 @@
       t.replaceChildren(h('span', {}, text), close);
     } else {
       t.textContent = text;
+      toastAt = Date.now();
       toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
     }
     t.hidden = false;
@@ -78,6 +80,8 @@
   const fmtDate = s => s ? new Date(s.length === 10 ? s + 'T12:00:00' : s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const fmtTime = s => new Date(s).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const fmtWhen = s => `${new Date(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${fmtTime(s)}`;
+  const KIND_WORD = { observation: 'observation', register: 'register', visit: 'visit check' };
+  const KIND_TITLE = { observation: 'Observation', register: 'Register', visit: 'Visit check' };
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
   // Ecordiatlas signs the person in (if needed) and sends them back here (its /sso/atmosphere, to Atmosphere:Url).
   const signInUrl = () => ATLAS + '/sso/atmosphere';
@@ -147,6 +151,10 @@
     for (const u of S.urls.splice(0)) URL.revokeObjectURL(u);
     const main = $main();
     main.replaceChildren(...children.flat().filter(Boolean));
+    // A confirmation from the screen before goes with it, so it doesn't cover this one (finding W18, 28 Nov 2026). One shown
+    // just now, for what led here ("Submitted…"), stays its 5 seconds. Errors stay until closed.
+    const shown = document.getElementById('toast');
+    if (shown && !shown.hidden && !shown.classList.contains('error') && Date.now() - toastAt > 1500) shown.hidden = true;
     window.scrollTo(0, 0);
     const heading = main.querySelector('h1');
     if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
@@ -319,7 +327,7 @@
       home();
       sendNow(true);
     });
-    show(h('form', { class: 'card atm-lock', onsubmit: unlock },
+    show(h('form', { class: 'card atm-lock', novalidate: true, onsubmit: unlock },
       h('h1', {}, 'Unlock Ecordiargus'),
       message ? h('p', { class: 'notice-line' }, message) : null,
       h('p', {}, `${u.email || u.name}${u.tenantName ? ` · ${u.tenantName}` : ''}`),
@@ -349,9 +357,12 @@
 
   async function setUpScreen() {
     S.screen = 'setup';
-    if (!S.online || !S.signedIn) return show(h('div', { class: 'card atm-lock' }, h('h1', {}, 'Ecordiargus needs a signal to set up'),
-      h('p', {}, 'Open Ecordiargus with a signal and sign in with your Ecordiatlas account. After that it works with no signal.'),
-      S.online ? h('a', { class: 'btn primary', href: signInUrl() }, 'Sign in') : null));
+    if (!S.online) return show(h('div', { class: 'card atm-lock' }, h('h1', {}, 'Ecordiargus needs a signal to set up'),
+      h('p', {}, 'Open Ecordiargus with a signal and sign in with your Ecordiatlas account. After that it works with no signal.')));
+    // (finding W17, 28 Nov 2026: with a signal but signed out, it used to say it needed a signal)
+    if (!S.signedIn) return show(h('div', { class: 'card atm-lock' }, h('h1', {}, 'Sign in to set up Ecordiargus'),
+      h('p', {}, 'Sign in with your Ecordiatlas account. After that, Ecordiargus works with no signal.'),
+      h('a', { class: 'btn primary', href: signInUrl() }, 'Sign in')));
     if (S.noAddOn) return show(h('div', { class: 'card atm-lock' }, h('h1', {}, 'Ecordiargus'), h('p', {}, S.noAddOn)));
     const f = passcodeFields(false);
     const go = guard(async ev => {
@@ -362,7 +373,7 @@
       toast('Ecordiargus is ready on this device.');
       home();
     });
-    show(h('form', { class: 'card atm-lock', onsubmit: go },
+    show(h('form', { class: 'card atm-lock', novalidate: true, onsubmit: go },
       h('h1', {}, 'Choose a passcode'),
       h('p', {}, 'Ecordiargus keeps the rubrics and your observations on this device, encrypted, so you can work with no signal. The passcode unlocks them.'),
       h('p', { class: 'hint' }, 'If you forget it, you can unlock with your Ecordiatlas sign-in when you have a signal.'),
@@ -396,7 +407,7 @@
     catch (e) { return lockScreen(e.message); }
     const f = passcodeFields(false);
     S.screen = 'setup';
-    show(h('form', { class: 'card atm-lock', onsubmit: guard(async ev => {
+    show(h('form', { class: 'card atm-lock', novalidate: true, onsubmit: guard(async ev => {
       ev.preventDefault();
       const pass = f.check();
       if (!pass) return;
@@ -424,6 +435,9 @@
     const registerPack = packs.find(p => p.item.Registers);
     packs = packs.filter(p => !p.item.Visit && !p.item.Registers);
     const started = new Set(drafts.filter(d => d.draft?.register).map(d => d.draft.sessionId));
+    const sentRegisters = new Set(sent.filter(x => x.what === 'register' && x.sessionId).map(x => x.sessionId));
+    // What each item is, from the unencrypted kind kept beside it (no names): findings W12 and W16, 28 Nov 2026.
+    const kindOf = (d, o) => d?.draft ? (d.draft.register ? 'register' : d.draft.visit ? 'visit' : 'observation') : o?.what || d?.what || 'observation';
 
     const waiting = outbox.map(o => {
       const d = draftById[o.id];
@@ -438,7 +452,7 @@
           h('div', { class: 'atm-actions' },
             o.kind === 'submit' && d?.draft ? h('button', { type: 'button', class: 'small', onclick: guard(async () => { await A.backToDraft(o.id); screenFor(d)(o.id); }) }, 'Back to the draft') : null,
             h('button', { type: 'button', class: 'small danger', onclick: guard(async () => {
-              if (!confirm('Remove this observation from this device? It hasn\'t reached Ecordiatlas, so it will be lost.')) return;
+              if (!confirm(`Remove this ${KIND_WORD[kindOf(d, o)]} from this device? It hasn't reached Ecordiatlas, so it will be lost.`)) return;
               await A.removeDraft(o.id);
               home();
             }) }, 'Remove from this device'))) : null);
@@ -455,7 +469,7 @@
       h('button', { type: 'button', class: 'small', onclick: guard(async () => { await A.removePack(p.id); home(); }) }, 'Remove', h('span', { class: 'sr-only' }, ` ${p.item.StaffName}`))));
 
     const recent = sent.sort((a, b) => b.sentAt.localeCompare(a.sentAt)).slice(0, 10).map(s => h('li', {},
-      h('div', { class: 'who' }, h('strong', {}, s.unfinished ? 'Sent unfinished' : 'Sent'), h('span', { class: 'muted' }, fmtWhen(s.sentAt))),
+      h('div', { class: 'who' }, h('strong', {}, s.unfinished ? 'Observation, sent unfinished' : KIND_TITLE[s.what] || 'Sent'), h('span', { class: 'muted' }, `Sent ${fmtWhen(s.sentAt)}`)),
       S.online ? h('a', { href: atlasLink(s.link || `/app/staff/rubrics/records/${s.recordId}`) }, 'Open in Ecordiatlas') : null));
 
     const canPrepare = S.online && S.signedIn;
@@ -472,9 +486,12 @@
         h('p', { class: 'hint' }, `Only you can see these, on this device. A draft not submitted within ${A.KEEP_DAYS} days is sent to Ecordiatlas unfinished, and the staff member's manager is told.`)) : null,
       h('section', { class: 'card', 'aria-labelledby': 'h-registers' }, h('h2', { id: 'h-registers' }, 'Registers'),
         h('p', { class: 'hint' }, 'Take the register for your sessions with no signal (on an employer\'s site, say). Download this week\'s sessions first while you have one.'),
-        registerPack ? h('ul', { class: 'atm-list' }, registerPack.item.Sessions.filter(s => !started.has(s.SessionId)).map(s => h('li', {},
+        registerPack && !registerPack.item.Sessions.length ? h('p', { class: 'muted' }, 'You have no sessions from yesterday to a week ahead.') : null,   // W15
+        registerPack?.item.Sessions.length ? h('ul', { class: 'atm-list' }, registerPack.item.Sessions.filter(s => !started.has(s.SessionId)).map(s => h('li', {},
           h('div', { class: 'who' }, h('strong', {}, s.Title), h('span', { class: 'muted' }, `${fmtWhen(s.Start)}${s.Room ? ` · ${s.Room}` : ''} · ${plural(s.Learners.length, 'learner')}`)),
-          h('button', { type: 'button', class: 'primary', onclick: guard(() => startRegister(s, registerPack.item.Reasons)) }, 'Take the register', h('span', { class: 'sr-only' }, ` for ${s.Title}`))))) : null,
+          // A register already sent says so; any change is made in Ecordiatlas (finding W14, 28 Nov 2026).
+          sentRegisters.has(s.SessionId) ? h('span', { class: 'pill ok' }, 'Register sent')
+            : h('button', { type: 'button', class: 'primary', onclick: guard(() => startRegister(s, registerPack.item.Reasons)) }, 'Take the register', h('span', { class: 'sr-only' }, ` for ${s.Title}`))))) : null,
         h('button', { type: 'button', disabled: !canPrepare, onclick: guard(downloadRegisters) }, registerPack ? 'Download again' : 'Download my sessions')),
       h('section', { class: 'card', 'aria-labelledby': 'h-visits' }, h('h2', { id: 'h-visits' }, 'Visit checks'),
         h('p', { class: 'hint' }, 'Check a workplace, or audit a subcontractor, with no signal. Download your employers first while you have one.'),
@@ -486,17 +503,20 @@
       h('section', { class: 'card', 'aria-labelledby': 'h-ready' }, h('h2', { id: 'h-ready' }, 'Ready to observe'),
         ready.length ? h('ul', { class: 'atm-list' }, ready) : h('p', { class: 'muted' }, 'Nobody yet. Choose who you will observe while you have a signal.')),
       recent.length ? h('section', { class: 'card', 'aria-labelledby': 'h-sent' }, h('h2', { id: 'h-sent' }, 'Sent to Ecordiatlas'), h('ul', { class: 'atm-list' }, recent),
-        h('p', { class: 'hint' }, 'Ecordiatlas has these now: only the staff member\'s manager can change them there.')) : null,
+        h('p', { class: 'hint' }, 'Ecordiatlas has these now, so any change is made there. An observation can then only be changed by the staff member\'s manager.')) : null,
       h('section', { class: 'card', 'aria-labelledby': 'h-device' }, h('h2', { id: 'h-device' }, 'This device'),
         h('p', { class: 'hint' }, `Everything here is encrypted and kept for up to ${A.KEEP_DAYS} days. Ecordiargus locks itself after 5 minutes away.`),
         h('div', { class: 'atm-actions' },
           h('button', { type: 'button', onclick: () => changePasscodeScreen() }, 'Change passcode'),
-          h('button', { type: 'button', class: 'danger', onclick: guard(() => forgetDevice(outbox.length + inProgress.length)) }, 'Remove everything from this device'))));
+          h('button', { type: 'button', class: 'danger', onclick: guard(() => forgetDevice([...outbox.map(o => kindOf(draftById[o.id], o)), ...drafts.filter(d => d.state === 'draft').map(d => kindOf(d))])) }, 'Remove everything from this device'))));
     restorePlace(keep);
   }
 
-  async function forgetDevice(unsent) {
-    const warn = unsent ? `${plural(unsent, 'observation')} on this device ${unsent === 1 ? 'hasn\'t' : 'haven\'t'} reached Ecordiatlas and will be lost. ` : '';
+  // The warning names what would be lost: observations, registers, visit checks (finding W16, 28 Nov 2026).
+  async function forgetDevice(kinds) {
+    const parts = ['observation', 'register', 'visit'].map(k => [k, kinds.filter(x => x === k).length]).filter(([, n]) => n).map(([k, n]) => plural(n, KIND_WORD[k]));
+    const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+    const warn = kinds.length ? `${list} on this device ${kinds.length === 1 ? 'hasn\'t' : 'haven\'t'} reached Ecordiatlas and will be lost. ` : '';
     if (!confirm(`${warn}Remove all your Ecordiargus data from this device? This can't be undone.`)) return;
     await A.forget(S.user.userId);
     S.key = null;
@@ -507,7 +527,7 @@
   function changePasscodeScreen() {
     S.screen = 'passcode';
     const f = passcodeFields(true);
-    show(h('form', { class: 'card atm-lock', onsubmit: guard(async ev => {
+    show(h('form', { class: 'card atm-lock', novalidate: true, onsubmit: guard(async ev => {
       ev.preventDefault();
       const pass = f.check();
       if (!pass) return;
@@ -657,7 +677,8 @@
       });
       return saving;
     };
-    const changed = () => { saveState.textContent = 'Saving…'; clearTimeout(timer); timer = setTimeout(save, 500); drawResult(); };
+    let refreshProblems = () => {};   // set once the Before you submit list exists (below)
+    const changed = () => { saveState.textContent = 'Saving…'; clearTimeout(timer); timer = setTimeout(save, 500); drawResult(); refreshProblems(); };
     // Saved before the page goes away or Ecordiargus locks.
     const flush = () => { if (timer) save(); };
     document.addEventListener('visibilitychange', flush, { once: true });
@@ -762,17 +783,24 @@
     drawActions();
 
     const problemsBox = h('div', { tabindex: '-1' });
+    const drawProblems = problems => fill(problemsBox, problems.length ? h('div', { class: 'card', role: 'alert' }, h('h2', {}, 'Before you submit'),
+      h('ul', { class: 'atm-problems' }, problems.map(p => h('li', {}, h('a', { href: '#c-' + p.id, onclick: ev => {
+        ev.preventDefault();
+        const el = document.getElementById('c-' + p.id);
+        el?.scrollIntoView({ block: 'center' });
+        el?.querySelector('input, textarea, select')?.focus({ preventScroll: true });
+      } }, p.text))))) : null);
+    // Once shown, the list keeps up as things are put right, and goes when nothing is left (finding W11, 28 Nov 2026).
+    refreshProblems = () => {
+      if (!problemsBox.childNodes.length) return;
+      const left = problemsOf(d);
+      drawProblems(left);
+    };
     const submit = guard(async () => {
       await save();
       const problems = problemsOf(d);
       if (problems.length) {
-        fill(problemsBox, h('div', { class: 'card', role: 'alert' }, h('h2', {}, 'Before you submit'),
-          h('ul', { class: 'atm-problems' }, problems.map(p => h('li', {}, h('a', { href: '#c-' + p.id, onclick: ev => {
-            ev.preventDefault();
-            const el = document.getElementById('c-' + p.id);
-            el?.scrollIntoView({ block: 'center' });
-            el?.querySelector('input, textarea, select')?.focus({ preventScroll: true });
-          } }, p.text))))));
+        drawProblems(problems);
         problemsBox.scrollIntoView({ block: 'start' });
         problemsBox.focus({ preventScroll: true });
         return;

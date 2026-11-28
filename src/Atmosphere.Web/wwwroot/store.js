@@ -12,7 +12,7 @@
     photos   each photo, encrypted with its own key (kept inside the encrypted draft and the sealed copies).
     outbox   what is waiting to be sent: sealed to the server, so it can't be read on the device and the service worker
              can send it with no passcode. Deleted (with its draft and photos) once Ecordiatlas has answered.
-    sent     record ids sent recently (no names), for links to Ecordiatlas. Kept 14 days.
+    sent     record ids sent recently (no names: only what kind it was, and a register's session id), for links to Ecordiatlas. Kept 14 days.
 
   Encryption: AES-256-GCM (WebCrypto). The data key never leaves the device unwrapped; it is in memory only while
   Ecordiargus is unlocked. Passcode: PBKDF2-SHA-256, 600,000 rounds. Sealing to the server: a fresh AES key per item,
@@ -254,6 +254,9 @@
   }
 
   /** Saves a draft: encrypted for the device, and sealed to the server in case it is still here in 14 days. */
+  /** What kind of item a draft is, kept unencrypted beside it: no names, just observation, register or visit (findings W12–W16). */
+  const whatOf = d => (d.register ? 'register' : d.visit ? 'visit' : 'observation');
+
   async function saveDraft(key, user, d) {
     const pub = await serverKey();
     const existing = await get('drafts', d.id);
@@ -262,7 +265,8 @@
     await put('drafts', {
       id: d.id, userId: user.userId, tenantId: user.tenantId, createdAt: existing?.createdAt || d.startedAt, updatedAt: d.updatedAt,
       keepUntil: existing?.keepUntil || new Date(new Date(d.startedAt).getTime() + KEEP_DAYS * DAY).toISOString(),
-      state: existing?.state === 'sending' ? 'sending' : 'draft', escrow, photoIds: d.photos.map(p => p.id), box: await lock(key, d)
+      state: existing?.state === 'sending' ? 'sending' : 'draft', escrow, photoIds: d.photos.map(p => p.id), box: await lock(key, d),
+      what: whatOf(d), sessionId: d.register ? d.sessionId : null
     });
   }
   async function drafts(key, userId) {
@@ -312,7 +316,7 @@
     const row = await get('drafts', d.id);
     await tx(['drafts', 'outbox'], 'readwrite', (ds, os) => {
       ds.put({ ...row, state: 'sending' });
-      os.put({ id: d.id, userId: user.userId, tenantId: user.tenantId, kind: 'submit', sealed, photoIds: d.photos.map(p => p.id), queuedAt: new Date().toISOString(), status: 'waiting' });
+      os.put({ id: d.id, userId: user.userId, tenantId: user.tenantId, kind: 'submit', sealed, photoIds: d.photos.map(p => p.id), queuedAt: new Date().toISOString(), status: 'waiting', what: whatOf(d), sessionId: d.register ? d.sessionId : null });
     });
   }
 
@@ -329,7 +333,7 @@
       if (r.state !== 'draft' || new Date(r.keepUntil).getTime() > now || !r.escrow) continue;
       await tx(['drafts', 'outbox'], 'readwrite', (ds, os) => {
         ds.put({ ...r, state: 'sending' });
-        os.put({ id: r.id, userId: r.userId, tenantId: r.tenantId, kind: 'unfinished', sealed: r.escrow, photoIds: r.photoIds || [], queuedAt: new Date(now).toISOString(), status: 'waiting' });
+        os.put({ id: r.id, userId: r.userId, tenantId: r.tenantId, kind: 'unfinished', sealed: r.escrow, photoIds: r.photoIds || [], queuedAt: new Date(now).toISOString(), status: 'waiting', what: r.what || 'observation', sessionId: r.sessionId || null });
       });
       expired.push(r.id);
     }
@@ -374,7 +378,7 @@
             os.delete(item.id);
             ds.delete(item.id);
             for (const p of item.photoIds) ps.delete(p);
-            ss.put({ recordId: body.RecordId, userId: item.userId, tenantId: item.tenantId, sentAt: new Date().toISOString(), unfinished: !!body.Unfinished, draftId: item.id, link: body.Link || null });
+            ss.put({ recordId: body.RecordId, userId: item.userId, tenantId: item.tenantId, sentAt: new Date().toISOString(), unfinished: !!body.Unfinished, draftId: item.id, link: body.Link || null, what: item.what || null, sessionId: item.sessionId || null });
           });
           result.sent.push({ id: item.id, recordId: body.RecordId, unfinished: !!body.Unfinished });
           continue;

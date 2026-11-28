@@ -166,7 +166,8 @@ input[type=checkbox]:focus-visible, input[type=radio]:focus-visible { outline-of
 @media (forced-colors: active) { input[type=checkbox]:not(.sr-radio), input[type=radio]:not(.sr-radio) { appearance: auto; -webkit-appearance: auto; } }
 input:disabled, select:disabled, textarea:disabled { background: var(--disabled-bg); color: var(--disabled-ink); }
 ::placeholder { color: var(--placeholder); opacity: 1; }   /* 4.7:1 light, 5.6:1 dark */
-textarea { min-height: 12rem; font-family: ui-monospace, Consolas, monospace; font-size: .85rem; }
+textarea { min-height: 12rem; font-family: inherit; font-size: inherit; }   /* the page font (finding A1, 28 Nov 2026) */
+textarea.code { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; }   /* for pasted code or data only */
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; border-color: var(--accent); }
 .invalid { border: 2px solid var(--error); background: var(--error-bg); }
 .warned { border: 2px solid var(--warn); background: var(--warn-bg); }
