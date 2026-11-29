@@ -37,6 +37,7 @@ app.MapGet("/config.json", (HttpContext http) =>
     return Results.Json(new Dictionary<string, string> { ["AtlasUrl"] = atlasUrl });
 });
 app.MapGet("/healthz", () => Results.Ok("ok"));
+Atmosphere.Web.BuildVersion.Map(app);   // /version.json: when this build was made and its commit (what is live)
 
 app.UseDefaultFiles();
 app.UseStaticFiles(new StaticFileOptions

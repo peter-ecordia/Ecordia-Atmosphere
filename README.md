@@ -135,6 +135,12 @@ them up as in Ecordiatlas's `docs/user-guides/README.md`. Uses Playwright from E
   Last run 29 Nov 2026: 6 passed. With Ecordia's real test site this waits for a hosted Ecordiatlas that the test
   site's launch token is set up for.
 
+## Which build is running
+
+`GET /version.json` gives the time the build was made and its commit (`BuildVersion.cs`). A Release build is stamped by
+`Directory.Build.targets`; a development copy says "development". Set `SOURCE_COMMIT` when building somewhere with no
+`.git` folder. The guides-go-live check reads it to know what is live. Test: `node tests/version.js [argusUrl]`.
+
 ## Deploying
 
 Any host for an ASP.NET Core 8 app (e.g. Azure App Service), HTTPS only, at a subdomain of the same parent domain as
