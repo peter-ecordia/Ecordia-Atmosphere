@@ -127,6 +127,13 @@ them up as in Ecordiatlas's `docs/user-guides/README.md`. Uses Playwright from E
   `Ecordiactive_Pixel` emulator here), with a real loss of signal: Wi-Fi and data off and the adb port links removed.
   Observes and takes a register with no signal, opens Ecordiargus afresh with no signal, locks and unlocks, and sends
   when the signal is back. Last run 28 Nov 2026 on Android 16, Chrome 133: 9 passed.
+- `node tests/from-ecordiapp.js <appUrl> <atlasUrl> <argusUrl>` (step 13.0): Ecordiapp's Menu › Ecordiargus end to end
+  on this computer. Ecordiapp runs on its mock Ecordia server (ecordia-app `tests-mock`), which signs the one-time
+  launch token with the development Ecordiatlas's signing key (`MOCK_ILR_KEY`) and names its address (`MOCK_ILR_URL`);
+  Ecordiatlas (with `Atmosphere__Url`) checks the token and sends the person on; Ecordiargus (with `Atlas__Url`) opens
+  signed in. The commands are in the file's first lines. It takes the mock's person out of Test College at the end.
+  Last run 29 Nov 2026: 6 passed. With Ecordia's real test site this waits for a hosted Ecordiatlas that the test
+  site's launch token is set up for.
 
 ## Deploying
 
