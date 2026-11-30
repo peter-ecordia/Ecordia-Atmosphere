@@ -147,6 +147,10 @@ Any host for an ASP.NET Core 8 app (e.g. Azure App Service), HTTPS only, at a su
 Ecordiatlas. Set `Atlas:Url` here and `Atmosphere:Url` in Ecordiatlas. The service worker updates the app on the next
 visit with a signal.
 
+On Ecordia's test server (IIS, beside Ecordiatlas): the Claude Doc
+[Setting up Ecordiatlas and Ecordiargus on the test server](https://claude.ai/artifact/WZfTHQ2iWtCZ2VYqbqFQxc) gives
+the zip, the IIS site and its one setting. It needs the .NET 8 Hosting Bundle.
+
 ## Not built yet
 
 - Going from Ecordiargus into the Ecordia app already signed in: its *Ecordia* link opens the app, which asks for its
